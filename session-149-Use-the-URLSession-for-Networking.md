@@ -1,28 +1,19 @@
 # session 149 Use the URLSession for Networking
-
+## The whole code
 In this session I focus only on Clima/Model/WeatherManager.swift file to add networking capabilities on WeatherManager struct.
+Specific changes can be seen in this [GitHub commit](https://github.com/m00racle/Clima-iOS13/commit/26b3b0288fd896e8993afe5e284d0fa2740c4b3e#diff-f2b2122b5d9f25417bb073aca84aeed108839ff3e061bc79a24d62a99fb366e1)
 
+Here is the whole code in the end :
 ```swift
-//
-//  WeatherManager.swift
-//  Clima
-//
-//  Created by Yanuar Heru on 16/01/22.
-//  Copyright © 2022 App Brewery. All rights reserved.
-//
-
 import Foundation
 
 struct WeatherManager{
-//    put the URL address minus the q parameter for the city to search
-//    use variable name weatherURL =
-    let apiKey = "f8715d89da920a6b7b9890773d5b8a58"
+
+    let apiKey = "API_SECRET"
     let weatherURL = "https://api.openweathermap.org/data/2.5/weather"
-//    NOTE: I need to make var urlString variable here as higher scope to enbale this variable as test variable later on.
+
     var urlString = ""
     
-//    add new function to get city weather data
-//    func name fetchWeather(cityName:String)
     mutating func fetchWeather(cityName:String) {
         urlString = "\(weatherURL)?appid=\(apiKey)&q=\(cityName)"
 //        print(urlString) not needed since I already use Unit Testto verify this function
@@ -30,54 +21,134 @@ struct WeatherManager{
     }
     
     func performRequest(rawUrlString:String){
+
+        if let url = URL(string: rawUrlString) {
+            let session = URLSession(configuration: .default)
+            let task = session.dataTask(with: url, completionHandler: handle(data: response: error:))
+            task.resume()
+        }
+    }
+    
+    func handle(data: Data?, response: URLResponse?, error: Error?) {
+
+        if error != nil {
+            print(error!)
+            return
+        }
+        
+        if let safeData = data {
+            let dataString = String(data: safeData, encoding: .utf8)
+            print(dataString)
+//            note this print is just temporary; It will invoke warning since it implicitly coerced from String to Any data type for incoming UTF 8 data format.
+        }   
+    }
+}
+
+```
+Now lets disect each changes part per part:
+```swift
+struct WeatherManager{
+<!-- previous code... -->
+    mutating func fetchWeather(cityName:String) {
+        urlString = "\(weatherURL)?appid=\(apiKey)&q=\(cityName)"
+//        print(urlString) not needed since I already use Unit Testto verify this function
+        performRequest(rawUrlString: urlString)
+    }
+<!-- after code... -->
+```
+In the struct WeatherManager and mutating function fetchWeather, I only change the print(urlString) which is no longer needed to definition of using :
+```swift
+performRequest(rawUrlString: urlString)
+```
+Thus I need to define the function. 
+I put this function still inside the WeatherManger struct:
+```swift
+ func performRequest(rawUrlString:String){
 //        create URL:
         if let url = URL(string: rawUrlString) {
-//            NOTE: I use if let url to denotes that in the older XCode the URL data type is optional thus requires if to ensure the url is a valid URL data type.
-            
+
 //            create URL session
             let session = URLSession(configuration: .default)
 //            set the config to default since this is only focusing on giving session the ability to networking.
             
 //            Give the session a task
             let task = session.dataTask(with: url, completionHandler: handle(data: response: error:))
-//            choose the reserved dataTask function which has completionHandlers
-//            I use external function to define completionHandlers (func handle below)
-//        NOTE: I give each handle only data: respons: error: ti justify that I will use their system to throw the appropriate parameters. LEARN MORE on this.
-//            put the session return into variable named task to initiate and resume later on.
-            
+
 //            Start the task:
             task.resume()
-//            why resume and not start? well because as said earlier when instantiated this session is in halt barely start but by default the system set it in halt
-            
         }
         
     }
-    
-    func handle(data: Data?, response: URLResponse?, error: Error?) {
-    //            what is completionHandler for? Well this alloews multi process run while eaiting our data fetching in the background. Only when the task is finished the completion handler will notify the system.
-//        this function must handle fetched data if it completed the fetch process
-//        handle response from server
-//        handle errors
-//        but note that if data comes error then null and vice versa thus each parameters are given optional (?) status.
-        
+```
+first let's take a look at:
+```swift
+//            create URL session
+            let session = URLSession(configuration: .default)
+```
+here is the [Apple Developer docs for URLSession](https://developer.apple.com/documentation/foundation/urlsession):
+An object that coordinates a group of related, network data transfer tasks. 
+The whole keyword is there: network and data transfer tasks.
+
+### Overview URLSession
+The URLSession class and related classes provide an API for downloading data from and uploading data to endpoints indicated by URLs. Your app can also use this API to perform background downloads when your app isn’t running or, in iOS, while your app is suspended. 
+
+The initialization of URLSession class require configuration as parameter. The configuration here is **.default**:  
+A default session behaves much like the shared session, but lets you configure it. You can also assign a delegate to the default session to obtain data incrementally.  
+The tasks within a given URL session share a common session configuration object, which defines connection behavior, like the maximum number of simultaneous connections to make to a single host, whether connections can use the cellular network, and so on. more on the Shared session in [Apple Developer docs for URLSession](https://developer.apple.com/documentation/foundation/urlsession).
+```swift
+//            Give the session a task
+            let task = session.dataTask(with: url, completionHandler: handle(data: response: error:))
+```
+func dataTask(with: URL, completionHandler: (Data?, URLResponse?, Error?) -> Void) -> URLSessionDataTask
+Creates a task that retrieves the contents of the specified URL, then calls a handler upon completion.   
+Instance Method
+
+**dataTask(with:completionHandler:)**  
+Creates a task that retrieves the contents of the specified URL, then calls a handler upon completion. This is one of many dataTask method function. Here is the [link to Apple Docs on this instance method](https://developer.apple.com/documentation/foundation/urlsession/1410330-datatask).  
+**completionHandler**  
+The completion handler to call when the load request is complete. This handler is executed on the delegate queue.  
+If you pass nil, only the session delegate methods are called when the task completes, making this method equivalent to the dataTask(with:) method.
+This completion handler takes the following parameters:  
+data  
+The data returned by the server.  
+response  
+An object that provides response metadata, such as HTTP headers and status code. If you are making an HTTP or HTTPS request, the returned object is actually an HTTPURLResponse object.  
+error  
+An error object that indicates why the request failed, or nil if the request was successful.  
+In this case the completionHandler parameter is a function which defined outside this function. Thus this is not Anonymous function parameter.  
+
+```swift
+//            Start the task:
+            task.resume()
+```
+After you create the task, you must start it by calling its resume() method.
+A bit strange as I expecting star() method as the reseved keyword, but when initialized the session.dataTask is in halt condition.
+
+### Completion Handler
+Since we don't define the completionHandler in the session.dataTask parameter as Anonymous function I need to define it as a stand alone function:
+```swift
+ func handle(data: Data?, response: URLResponse?, error: Error?) {
+
         if error != nil {
             print(error!)
             return
-//            RETURN without anything after it means break and stop out of this function
         }
         
-//        no error then proceed to parse the data (remember it comes in format looks like JSON):
         if let safeData = data {
-//            parse it first:
             let dataString = String(data: safeData, encoding: .utf8)
-//            parsing the String from safeData with encoding of UTF 8
             print(dataString)
 //            note this print is just temporary; It will invoke warning since it implicitly coerced from String to Any data type for incoming UTF 8 data format.
-        }
-        
+        }   
     }
-    
-    
-}
-
 ```
+This function handle is the one designated to handle after the network finishes downloading the message. Why you need a completion handler? Well it will allow the iOS to complete this task in background.
+
+The handlers will handle if there is an error in the networking. Which in this case just print it and then return nothing. In Swift apparently return nothing is like a break command in Python. It will take you out of the function scope altogether.
+
+The next handler is for the data in the successful download. The main focus here is to parse the data into readable format. In this case it is to convert the data into String but with UTF-8 encoding. 
+
+Here is the [Apple Developer documentation on String](https://developer.apple.com/documentation/swift/string).
+
+For the moment we just print the data sent from the API..
+
+WARNING: during upload to GitHub I made a mistake not hiding the API code into the url. I need to seaprate this and at least kept the code as constant inside the code not directly to the URL.
