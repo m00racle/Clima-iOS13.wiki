@@ -1,9 +1,9 @@
 # Session 151 JSON Decoding
 Here some things need to be fixed on the program:
-- [] Fix the unit to show metrics units rather than imperials
+- [x] Fix the unit to show metrics units rather than imperials
 - [x] Test the Firefox JSON viewer if it can be used to find the path of JSON object from its root.
     - the test shows that Mozilla default JSON viewer does not have this feature but its beatify structure viewer still makes it easy to comb over the JSON data structure
-- [] try to solve the test challenge decode the description (on weather) node 
+- [x] try to solve the test challenge decode the description (on weather) node 
 
 ![challenge:weather_description](./images/weather-description.png)
 
@@ -18,55 +18,24 @@ Note for units fix:
 urlString = "\(weatherURL)?appid=\(apiKey)&q=\(cityName)&units=metric"
 ```
 
-
-## The whole code
-.Model/WeatherManager.swift:
+## Make closure to the WeatherManager
 ```swift
-//
-//  WeatherManager.swift
-//  Clima
-//
-//  Created by Yanuar Heru on 24/01/22.
-//  Copyright © 2022 App Brewery. All rights reserved.
-//
-
-import Foundation
-struct WeatherManager{
-    //    put the URL address minus the q parameter for the city to search
-    //    use variable name weatherURL =
-    let apiKey = "f8715d89da920a6b7b9890773d5b8a58"
-    let weatherURL = "https://api.openweathermap.org/data/2.5/weather"
-    //    NOTE: I need to make var urlString variable here as higher scope to enbale this variable as test variable later on.
-    var urlString = ""
-    
-    //    add new function to get city weather data
-    //    func name fetchWeather(cityName:String)
-    mutating func fetchWeather(cityName:String) {
-        urlString = "\(weatherURL)?appid=\(apiKey)&q=\(cityName)"
-        //        print(urlString) not needed since I already use Unit Testto verify this function
-        performRequest(rawUrlString: urlString)
-    }
-    
-    func performRequest(rawUrlString:String){
+ func performRequest(rawUrlString:String){
         //        create URL:
         if let url = URL(string: rawUrlString) {
-            //            create URL session
-            let session = URLSession(configuration: .default)
-            // set the config to default since this is only focusing on giving session the ability to networking.
             
-            //            Give the session a task
-            //            let task = session.dataTask(with: url, completionHandler: handle(data: response: error:))
+            let session = URLSession(configuration: .default)
+           
             let task = session.dataTask(with: url) { (data, response, error) in
                 if error != nil {
                     print(error!)
                     return
-                    //            RETURN without anything after it means break and stop out of this function
                 }
-                //        no error then proceed to parse the data (remember it comes in format looks like JSON):
+               
                 if let safeData = data {
                     // parse the JSON data here:
                     self.parseJSON(weatherData: safeData)
-                    // NOTE: self is needed since this is inner function (closures) that uses the dataTask method to capture objects in the upper function scope?
+                    
                 }
             }
             
@@ -75,59 +44,95 @@ struct WeatherManager{
         }
         
     }
+```
+This is the function inside the WeatherManager struct. The closure here is located in the :
+```swift
+let task = session.dataTask(with: url) { (data, response, error) in
+    if error != nil {
+        // handle the errors
+    }
     
-    func parseJSON(weatherData: Data) {
-        // NOTE: this is a bit confusing since we already have WeatherData but not exactly a data .... thus we make a new struct named WeatherData. Is this a redundancy?
-        
-        // NOTE: we make out decoder:
+    if let safeData = data {
+        // parse the JSON data here:
+    }
+}
+```
+This closure is call trailing closure. 
+Because all the function body in trailing the main call to the session.dataTask, not inside its parameter arguments.
+
+## Parsing JSON
+The next task is how to parse JSON formatted data into useful data.
+The command to parseJSON is done here:
+```swift
+self.parseJSON(weatherData: safeData)
+```
+Note that parseJSON is not built in function, it is custom made function outside the performRequest function.
+
+Thus, the self keyword must be provided since the function calling this outside function is inner closure (anonymous function).
+
+Here is the parseJSON fucntion:
+```swift
+func parseJSON(weatherData: Data) {
         let decoder = JSONDecoder()
-        // NOTE: meaning we can jsut initialize a JSONDecoder and use it to decode the whole message right?
-        // todo: read more on JSONDecoder
         
         // NOTE: use the decoder to decode the JSON response message
         do {
             let decodedData = try decoder.decode(WeatherData.self, from: weatherData)
-            // NOTE: as decodedData is type WeatherData thus it has property called name. Let's check it out:
-            // print(decodedData.name)
-            //NOTE: NOW for more difficult task to get a temperature data:
+            
             print(decodedData.main.temp)
         } catch {
             print(error)
         }
-        // nOTE: this is why I need a struct of WeatherData because decode requires the Decodeable protocol implementation object.
-        // WARNING; in this instance the decode wants type not the WeatherData struct object itself thus it should be passed as argument as WeatherData.self for now!
-        // the decode.form parameter is filled wiht the parseJSON weatherData parameter argument: thus from: weatherData.
         
-        // WARNING: decoder.decode throw error which must be handled with try do block:
-        
-        // NOTE: decodedData is variable (or constant) set to capture the decoded weather data
     }
+```
+NOTE: this is a bit confusing since we already have WeatherData but not exactly a data .... thus we make a new struct named WeatherData. Is this a redundancy?
+NO it is not, the weatherData here is a variable name not a type. The type is Data
+
+Next we build (instatiate) a JSONDecoder, which is a [class built in into the XCode library](https://developer.apple.com/documentation/foundation/jsondecoder).
+
+However, to use JSONDecoder we need to create an object type that will define the data structre once it has been decoded from JSON.
+This is where the clear JSON formatted data from the server needs to be studied first in order for us developer to know the data structure.
+JSON data comes in a key value pair dictionary like format but in slim package. 
+In order to extract information we need to make object in similar form which is why we need WeatherData struct which called using this command:
+```swift
+do {
+    let decodedData = try decoder.decode(WeatherData.self, from: weatherData)
     
+    print(decodedData.main.temp)
+} catch {
+    print(error)
 }
 ```
-.Model/WeatherData.swift:
-```swift
-//
-//  WeatherData.swift
-//  Clima
-//
-//  Created by Yanuar Heru on 24/01/22.
-//  Copyright © 2022 App Brewery. All rights reserved.
-//
+Okay let's learn first about do { try and catch } first, this is the block to mitigate if the error is occured when decoding JSON data.
+In this example when error occurs just print it.
 
+If no error the try to decode the JSON data using the decoder (instance of JSONDecoder class), using structure provieded by WeatherData struct. WeatherData struct here is used as type for once thus it comes in WeatherData.self syntax.
+
+Now we will learn about the WeatherData struct
+
+## WeatherData struct
+WeatherData struct is placed in a new file in the Model directory called WeatherData.swift.
+This is because the WeatherData needs other struct to build additinal type needed for the additional nodes in the JSON data.
+
+It is a good idea to take a look what a JSON data looks like in raw format:
+![json-data-raw](./images/json-data-solo.png)
+It is full of key value pair data and some of those are in array forms. Thus it takes special treatment to extract information from.
+
+Here is in more readable formate of the same JSON data:
+
+![readable-json-data](./images/readable-json-data.png)
+
+Now back to the code:
+```swift
 import Foundation
 
 struct WeatherData: Decodable {
-    // NOTE: Decodable is a protocol that state that our struct is decodable for example comes in JSON format.
-    // todo: learn more about Decodable.
+    
     let name: String
     
-    // NOTE: for the first trial we will use the name data only just to make sure JSON decoding is a success.
-    // todo: find out if this is a default way of decoding JSON format response in Xcode.
-    // NOTE: now let's add another data which is deeper in JSON
     let main: Main
-    // NOTE: in the JSON data the main is an object which consist of another dict like data which is not defined
-    // thus we defined here as Main and put it into a new struc called Main which must be also Decodable!
+    
 }
 
 struct Main: Decodable {
@@ -135,6 +140,67 @@ struct Main: Decodable {
     // NOTE: since Double is a primitive data type it is not required to make a new struct to define this type
 }
 ```
+NOTE: Decodable is a protocol that state that our struct is decodable for example comes in JSON format.
+[learn more about Decodable.](https://developer.apple.com/documentation/swift/decodable/)
+
+Okay in this file, the most important thing is not the struct name!! The struct name as String and Main is just to define a type!! 
+It is the variable name such as let name: String, and let main: Main that must be the same as in the JSON data keys!!
+
+As expected the WeatherData struct represent the root level of the JSON data dictionary.
+In the case of temp data in above JSON data example is nested inside the main key thus from the root I need to access the main data first.
+Since I already declare that main variable is a type of Main then I search the Main struct for any variable existed inside the struct.
+In this case we only define temp but if more you need you can put it here and declare the approproate type to store the data. 
+Since temp data is numeric with decimal it is safe to assume Double type of data.
+
+Since we already have the access to data structure temp, we can call it:
+```swift
+print(decodedData.main.temp)
+```
+which will print the main.temp (temperature) data fetch from decoded JSON data from the API.
+
+### Challenge: extract data from JSON array
+In the JSON data example above, description is a data inside an array with the key weather. 
+As we cannot put 0 as struct name to declare type of JSON data structure thus we need to treat this as an array.
+
+Thus inside the WeatherData.swift we make a new struct for a type:
+```swift
+struct WeatherArray: Decodable {
+    let description: String
+}
+```
+Note I put the struct name as Weather array not weather as the key in the JSON data suggested! This is because the name of the struct is for type referrence not data!
+Now I change the WeatherData struct to accomodate this:
+```swift
+struct WeatherData: Decodable {
+    
+    let name: String
+    
+    let main: Main
+
+    // add variable weather and declare it as type array of WeatherArray
+    let weather: [WeatherArray]
+    
+}
+```
+see I put [] to denotes WeatherArray as an array and I make sure weather is the same spelling as in the JSON data key.
+Finally I can call it from the WeatherManager class in WeatherManager.swift:
+```swift
+func parseJSON(weatherData: Data) {
+        let decoder = JSONDecoder()
+        
+        do {
+            let decodedData = try decoder.decode(WeatherData.self, from: weatherData)
+            //this is the main focus on this challenge calling a JSON Array by index!
+            print(decodedData.weather[0].description)
+        } catch {
+            print(error)
+        }
+        
+    }
+```
+Note that I put index [0] when calling the weather because it is an array!
+
+## The whole final code
 after challenge:
 ```swift
 //
@@ -177,37 +243,29 @@ calling from WeatherManager:
 
 import Foundation
 struct WeatherManager{
-    //    put the URL address minus the q parameter for the city to search
-    //    use variable name weatherURL =
     let apiKey = "f8715d89da920a6b7b9890773d5b8a58"
     let weatherURL = "https://api.openweathermap.org/data/2.5/weather"
-    //    NOTE: I need to make var urlString variable here as higher scope to enbale this variable as test variable later on.
+    
     var urlString = ""
     
-    //    add new function to get city weather data
-    //    func name fetchWeather(cityName:String)
     mutating func fetchWeather(cityName:String) {
         urlString = "\(weatherURL)?appid=\(apiKey)&q=\(cityName)&units=metric"
-        //        print(urlString) not needed since I already use Unit Testto verify this function
+        
         performRequest(rawUrlString: urlString)
     }
     
     func performRequest(rawUrlString:String){
         //        create URL:
         if let url = URL(string: rawUrlString) {
-            //            create URL session
-            let session = URLSession(configuration: .default)
-            // set the config to default since this is only focusing on giving session the ability to networking.
             
-            //            Give the session a task
-            //            let task = session.dataTask(with: url, completionHandler: handle(data: response: error:))
+            let session = URLSession(configuration: .default)
+           
             let task = session.dataTask(with: url) { (data, response, error) in
                 if error != nil {
                     print(error!)
                     return
-                    //            RETURN without anything after it means break and stop out of this function
                 }
-                //        no error then proceed to parse the data (remember it comes in format looks like JSON):
+               
                 if let safeData = data {
                     // parse the JSON data here:
                     self.parseJSON(weatherData: safeData)
@@ -222,7 +280,6 @@ struct WeatherManager{
     }
     
     func parseJSON(weatherData: Data) {
-        // make new JSONDecoder instance here:
         let decoder = JSONDecoder()
         
         do {
