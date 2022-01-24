@@ -58,3 +58,101 @@ Now how about we try to define the handler as closure expression:
     (error != nil)? print(error!) : print(String(data: data, encoding: .utf8)) })
 ```
 I think this is must be verified later on session 151.
+
+## Trailing Closures
+This part is important since in our project the original handler are more complicated than the single line definition in the above example. 
+Moreover, the anonymous function or Closure in this case should return void but in other example maybe they are not as simple.
+Thus for more complicated definition of the closure we need ***Trailing Closures***.
+```swift
+    func someFunctionThatTakesAClosure(closure: () -> Void) {
+        // function body goes here
+    }
+
+    // Here's how you call this function without using a trailing closure:
+
+    someFunctionThatTakesAClosure(closure: {
+        // closure's body goes here
+    })
+
+    // Here's how you call this function with a trailing closure instead:
+
+    someFunctionThatTakesAClosure() {
+        // trailing closure's body goes here
+    }
+```
+The example on our project above is the complete but still not trailing. 
+Let's modify it to use trainiling function body
+```swift
+//   Give the session a task
+    let task = session.dataTask(with: url, completionHandler: (data:Data?, response: URLResponse?, error: Error?) -> Void ) {
+        if error != nil {
+            print(error!)
+            return
+        }
+        
+        if let safeData = data {
+            let dataString = String(data: safeData, encoding: .utf8)
+            print(dataString)
+        }   
+    }
+```
+but using the $in$ keyword in trailing closures apparently also allowed:
+```swift
+//   Give the session a task
+    let task = session.dataTask(with: url, completionHandler: {(data:Data?, response: URLResponse?, error: Error?) -> Void in
+        if error != nil {
+            print(error!)
+            return
+        }
+        
+        if let safeData = data {
+            let dataString = String(data: safeData, encoding: .utf8)
+            print(dataString)
+        }   
+    })
+```
+The main focus on this closures is to give an anonymous function to define customize procedures whenever the main method is called.
+I am still more comfortable to use multi line coded function body but still not trailing in the second example from above comparison.
+I think it will make it clearer that it is a anonymous closures created just to handle the parameter as argument to main method calls.
+
+## Capturing Values
+The most important concept to be understand when learning about anonymous function is how they able to capture values from their sorrounding context.
+This is most confusing concept since most anonymous function and closures are defined in inline format thus it lacks information about parameters and arguments.
+
+A closure can capture constants and variables from the surrounding context in which it's defined.
+The closure can then refer to and modify the values of those constants and varaiables from within its body, **even if the original scope that defined the constant and variables no longer exists**.
+
+In swift, the simplest form of a closure that can capture values in a nested function, written within the body of another function. 
+Nested function can capture any of ites outer function's arguments and can also capture any constants and variables defined within the outer functions.
+This is what makes nested function confusing as the scope on their variables is not really clear sometimes. Like in the example:
+```swift
+reversedNames = names.sorted(by: { $0 > $1 } )
+```
+Here is one example on inner nested function in action using variable located in the scope of the outer function:
+```swift
+    func makeIncrementer(forIncrement amount: Int) -> () -> Int {
+        var runningTotal = 0
+        func incrementer() -> Int {
+            runningTotal += amount
+            return runningTotal
+        }
+        return incrementer
+    }
+```
+now focus first on the on the makeIncrementer function declaration:
+```swift
+func makeIncrementer(forIncrement amount: Int) -> () -> Int {
+```
+This function returns $( \ )->Int$ meaning this makeIncrementer is a higher order function which returns a function instead a simple type like Int as their result of procedures.
+In this case the function returned is the incrementer fucntion which defined how much total running needed for the incrments to produce.
+
+the makeIncrementer function defines an integer variable called runningTotal to store the current running total of the incrementer that will be returned. 
+Also it has one parameter amount which is also an integer.
+Now the function incrementer itself inside the main function makeIncrementer function does not have argument nor parameters declared. 
+Also there are no inner variable defined but still the inner function is able to use the runningTotal and amount variables.
+This is because makeIncrementer as higher order function have its scope on variables runningTotal and amount variables. 
+This higher order scope can be accessed by inner function such as incrementer in this example, thus it can use runningTotal and amount variables.
+
+## Reference Type and Value Type
+One other concept that keep coming up on programming are reference type and value type.  
+Learn more about this definitions!
